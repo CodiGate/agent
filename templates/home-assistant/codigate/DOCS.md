@@ -6,7 +6,7 @@ Reach Home Assistant (and other add-ons) from anywhere through [Codigate](https:
 
 1. In the Codigate dashboard: create an agent and copy its token, and create an app for the hostname you want, for example `ha.acme.codigate.app`.
 2. In the add-on configuration: paste the token in **token** and the hostname in **hostname**. Start the add-on.
-3. Home Assistant only accepts proxied requests from proxies it trusts. Add this to `configuration.yaml` and restart Home Assistant:
+3. Home Assistant only accepts proxied requests from proxies it trusts. Since Home Assistant 2026.8: go to **Settings → System → Network → HTTP server**, turn on **Trust X-Forwarded-For**, add `172.30.33.0/24` (the add-on network) to **Trusted proxies** and save. Home Assistant restarts; confirm the new settings within 5 minutes, otherwise it goes back to the old ones. From 2026.8 on, an `http:` block in `configuration.yaml` is ignored (Home Assistant imports it once and shows a repair; remove it afterwards). On older versions, add this to `configuration.yaml` and restart:
 
    ```yaml
    http:
@@ -22,7 +22,7 @@ Without step 3, Home Assistant answers `400: Bad Request`.
 | Option | Meaning |
 | --- | --- |
 | `token` | Agent token from the Codigate dashboard |
-| `hostname` | Public hostname for Home Assistant itself (proxied to `http://homeassistant:8123`). Leave empty to publish only `rules` |
+| `hostname` | Public hostname for Home Assistant itself (proxied to `http://homeassistant` on the port Home Assistant listens on: 80 on Home Assistant OS installed with 2026.8 or later, otherwise 8123). Leave empty to publish only `rules` |
 | `rules` | More apps: a `hostname` and a `service`, e.g. `http://a0d7b954-nodered:1880` for an add-on, or `http://192.168.1.20:80` for a device on your network |
 | `edge` | Codigate edge URL; leave the default |
 | `log_level` | `debug`, `info`, `warn` or `error` |

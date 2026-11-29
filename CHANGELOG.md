@@ -2,6 +2,10 @@
 
 Every release in [github.com/codigate/agent](https://github.com/codigate/agent/releases) is one commit with the section below as its message. Binaries for Linux, macOS and Windows and a `SHA256SUMS` file are attached to the release; the Docker image is `ghcr.io/codigate/agent:vX.Y.Z` (`:latest` for stable releases) and the Helm chart `oci://ghcr.io/codigate/charts/codigate-agent` version `X.Y.Z`.
 
+## 0.2.3
+
+- Home Assistant add-on 0.1.1: Home Assistant is reached on the port it really listens on (80 on Home Assistant OS installed with 2026.8 or later, otherwise 8123), read from the Supervisor. The docs say where the trusted proxies are set since Home Assistant 2026.8 (in the UI, not in `configuration.yaml`). The agent itself is unchanged.
+
 ## 0.2.2
 
 - Clear start-up errors for a broken configuration: the config path is a directory (Docker creates an empty directory when the mounted file does not exist on the host; the message says how to fix it), the file is missing or empty, a YAML error (with the line), no ingress rules, or no token. The agent prints one message and exits instead of a bare read error.

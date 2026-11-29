@@ -49,7 +49,7 @@ For label discovery instead of a config file: run `tecnativa/docker-socket-proxy
 
 ## Home Assistant
 
-Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/codigate/agent`, then install **Codigate**. See [DOCS.md](./home-assistant/codigate/DOCS.md) for the options and the one change Home Assistant itself needs (`trusted_proxies`).
+Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/codigate/agent`, then install **Codigate**. See [DOCS.md](./home-assistant/codigate/DOCS.md) for the options and the one change Home Assistant itself needs (trusted proxies, in the UI since Home Assistant 2026.8).
 
 ## Kubernetes (Helm)
 
