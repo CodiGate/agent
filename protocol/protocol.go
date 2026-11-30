@@ -39,6 +39,10 @@ const (
 	HeaderAgentID = "Codigate-Agent-Id"
 	// HeaderEdgeID is returned by the edge in the 101 response.
 	HeaderEdgeID = "Codigate-Edge-Id"
+	// HeaderEdges may be returned in the 101 response: every edge the agent should keep a session
+	// with, as "<edge-id>=<url>, ...". The agent adds one session per listed edge other than the one
+	// it is connected to. Only URLs under the configured connect host are followed.
+	HeaderEdges = "Codigate-Edges"
 )
 
 // YamuxConfig is the session configuration both sides must use.

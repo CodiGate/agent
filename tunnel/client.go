@@ -48,6 +48,19 @@ type Client struct {
 	MinBackoff, MaxBackoff time.Duration
 	// OnSession is called after each successful connect (tests and metrics).
 	OnSession func(agentID, edgeID string)
+
+	// follower marks a client started for an edge from the Codigate-Edges list; it does not follow
+	// lists itself.
+	follower bool
+	mu       sync.Mutex
+	edges    map[string]*edgeSession
+}
+
+// edgeSession is a follower client for one extra edge.
+type edgeSession struct {
+	url    string
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 // Run connects, serves and reconnects until ctx is cancelled.
@@ -59,6 +72,7 @@ func (c *Client) Run(ctx context.Context) error {
 	if maxB == 0 {
 		maxB = 30 * time.Second
 	}
+	defer c.stopEdges()
 	attempt := 0
 	for {
 		started := time.Now()
@@ -96,9 +110,13 @@ func backoff(attempt int, minB, maxB time.Duration) time.Duration {
 }
 
 func (c *Client) runOnce(ctx context.Context) error {
-	conn, agentID, edgeID, err := c.connect(ctx)
+	conn, hdr, err := c.connect(ctx)
 	if err != nil {
 		return err
+	}
+	agentID, edgeID := hdr.Get(protocol.HeaderAgentID), hdr.Get(protocol.HeaderEdgeID)
+	if list, ok := hdr[http.CanonicalHeaderKey(protocol.HeaderEdges)]; ok && !c.follower {
+		c.syncEdges(ctx, strings.Join(list, ","), edgeID)
 	}
 	session, err := yamux.Server(conn, protocol.YamuxConfig())
 	if err != nil {
@@ -112,11 +130,12 @@ func (c *Client) runOnce(ctx context.Context) error {
 	return c.serve(ctx, session)
 }
 
-// connect performs the HTTP Upgrade and returns the raw bidirectional connection.
-func (c *Client) connect(ctx context.Context) (io.ReadWriteCloser, string, string, error) {
+// connect performs the HTTP Upgrade and returns the raw bidirectional connection and the 101
+// response headers.
+func (c *Client) connect(ctx context.Context) (io.ReadWriteCloser, http.Header, error) {
 	u, err := url.Parse(c.EdgeURL)
 	if err != nil {
-		return nil, "", "", err
+		return nil, nil, err
 	}
 	u.Path = protocol.ConnectPath
 	tlsCfg := c.TLSConfig
@@ -142,7 +161,7 @@ func (c *Client) connect(ctx context.Context) (io.ReadWriteCloser, string, strin
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, u.String(), nil)
 	if err != nil {
-		return nil, "", "", err
+		return nil, nil, err
 	}
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", protocol.UpgradeToken)
@@ -153,24 +172,24 @@ func (c *Client) connect(ctx context.Context) (io.ReadWriteCloser, string, strin
 	}
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("tunnel: connect: %w", err)
+		return nil, nil, fmt.Errorf("tunnel: connect: %w", err)
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return nil, "", "", fmt.Errorf("%w (%d)", ErrUnauthorized, resp.StatusCode)
+			return nil, nil, fmt.Errorf("%w (%d)", ErrUnauthorized, resp.StatusCode)
 		}
-		return nil, "", "", fmt.Errorf("tunnel: edge answered %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, nil, fmt.Errorf("tunnel: edge answered %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	rwc, ok := resp.Body.(io.ReadWriteCloser)
 	if !ok {
 		resp.Body.Close()
-		return nil, "", "", errors.New("tunnel: upgraded body is not writable")
+		return nil, nil, errors.New("tunnel: upgraded body is not writable")
 	}
 	// The upgrade request's context must not cancel the long-lived connection.
 	cancel()
-	return rwc, resp.Header.Get(protocol.HeaderAgentID), resp.Header.Get(protocol.HeaderEdgeID), nil
+	return rwc, resp.Header, nil
 }
 
 // serve accepts streams until the session dies or ctx is cancelled. Each stream's header is read
@@ -241,6 +260,88 @@ func (c *Client) serve(ctx context.Context, session *yamux.Session) error {
 	}
 	ln.Close()
 	return err
+}
+
+// maxEdges caps how many extra sessions one edge list can start.
+const maxEdges = 8
+
+// syncEdges starts a follower client for every listed edge other than connectedID and stops
+// followers for edges that left the list. An empty list stops them all.
+func (c *Client) syncEdges(ctx context.Context, list, connectedID string) {
+	want := map[string]string{}
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		id, raw, ok := strings.Cut(item, "=")
+		id, raw = strings.TrimSpace(id), strings.TrimSpace(raw)
+		if !ok || id == "" || id == connectedID {
+			continue
+		}
+		if !c.followable(raw) {
+			c.Logger.Warn("ignoring edge outside the connect host", "edge_id", id, "url", raw)
+			continue
+		}
+		if len(want) == maxEdges {
+			break
+		}
+		want[id] = raw
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.edges == nil {
+		c.edges = map[string]*edgeSession{}
+	}
+	for id, es := range c.edges {
+		if want[id] != es.url {
+			// Not waited for: it drains in-flight requests (up to 10s) while the rest goes on.
+			es.cancel()
+			delete(c.edges, id)
+			c.Logger.Info("stopped extra edge session", "edge_id", id)
+		}
+	}
+	for id, raw := range want {
+		if _, ok := c.edges[id]; ok {
+			continue
+		}
+		f := &Client{
+			EdgeURL: raw, Token: c.Token, Version: c.Version, Handler: c.Handler, Logger: c.Logger.With("edge", id),
+			Health: c.Health, DialContext: c.DialContext, TLSConfig: c.TLSConfig,
+			MinBackoff: c.MinBackoff, MaxBackoff: c.MaxBackoff, OnSession: c.OnSession, follower: true,
+		}
+		fctx, cancel := context.WithCancel(ctx)
+		es := &edgeSession{url: raw, cancel: cancel, done: make(chan struct{})}
+		c.edges[id] = es
+		go func() { defer close(es.done); _ = f.Run(fctx) }()
+		c.Logger.Info("starting extra edge session", "edge_id", id, "url", raw)
+	}
+}
+
+// followable reports whether raw may receive the agent token: the configured edge's scheme and
+// port, on a subdomain of the configured connect host (e.g. edge-2.connect.codigate.nl).
+func (c *Client) followable(raw string) bool {
+	base, err := url.Parse(c.EdgeURL)
+	if err != nil {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Scheme != base.Scheme || u.Port() != base.Port() {
+		return false
+	}
+	host, parent := strings.ToLower(u.Hostname()), strings.ToLower(base.Hostname())
+	return parent != "" && strings.HasSuffix(host, "."+parent) && !strings.Contains(strings.TrimSuffix(host, "."+parent), ".")
+}
+
+func (c *Client) stopEdges() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for id, es := range c.edges {
+		es.cancel()
+		<-es.done
+		delete(c.edges, id)
+	}
 }
 
 type hostnameKey struct{}

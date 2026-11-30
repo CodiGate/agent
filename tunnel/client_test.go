@@ -203,7 +203,7 @@ func TestReconnectsAfterSessionLoss(t *testing.T) {
 func TestUnauthorizedKeepsRetrying(t *testing.T) {
 	edge := newFakeEdge(t, "right")
 	c := &Client{EdgeURL: edge.URL, Token: "wrong", Handler: http.NotFoundHandler(), Logger: testLogger()}
-	_, _, _, err := c.connect(context.Background())
+	_, _, err := c.connect(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "rejected") {
 		t.Fatalf("want ErrUnauthorized, got %v", err)
 	}

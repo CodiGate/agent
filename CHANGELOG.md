@@ -2,6 +2,10 @@
 
 Every release in [github.com/codigate/agent](https://github.com/codigate/agent/releases) is one commit with the section below as its message. Binaries for Linux, macOS and Windows and a `SHA256SUMS` file are attached to the release; the Docker image is `ghcr.io/codigate/agent:vX.Y.Z` (`:latest` for stable releases) and the Helm chart `oci://ghcr.io/codigate/charts/codigate-agent` version `X.Y.Z`.
 
+## 0.3.0
+
+- Several edges: when the edge lists the edges an agent should use (`Codigate-Edges` in the connect response), the agent keeps a session with each of them, so your apps stay reachable on every edge and while one is down or being updated. Only edges under your configured connect host are followed (`<edge-id>.connect.codigate.nl` for `connect.codigate.nl`); the token is never sent anywhere else. Edges that don't send the list see no change. Firewalls: allow outbound TCP 443 to `connect.codigate.nl` and `*.connect.codigate.nl`.
+
 ## 0.2.3
 
 - Home Assistant add-on 0.1.1: Home Assistant is reached on the port it really listens on (80 on Home Assistant OS installed with 2026.8 or later, otherwise 8123), read from the Supervisor. The docs say where the trusted proxies are set since Home Assistant 2026.8 (in the UI, not in `configuration.yaml`). The agent itself is unchanged.

@@ -188,6 +188,9 @@ An app without imported access stays protected and is not served until you set i
 3. Each stream starts with a small header carrying the public hostname ([protocol/header.go](./protocol/header.go)). The agent picks the upstream from **its own** ingress rules by that hostname, never from the `Host` header, so the edge can't point the agent at anything you didn't configure.
 4. The original `Host` and the edge's `X-Forwarded-For/Host/Proto` reach your origin. Errors the agent generates carry a `Codigate-Error` header (`no-ingress-rule`, `origin-unreachable`, `tcp-service`). TCP rules accept only the `codigate-tcp/1` upgrade and then copy bytes both ways.
 5. On disconnect the agent reconnects with full-jitter exponential backoff (0.5 s to 30 s). A rejected token waits the maximum delay between attempts. On SIGINT/SIGTERM it drains in-flight requests (up to 10 s).
+6. The edge may list every edge the agent should be connected to (`Codigate-Edges: <edge-id>=<url>, …` in the 101 response, since 0.3.0). The agent keeps one extra session per listed edge, with the same token, and drops edges that leave the list. It only follows URLs with the configured edge's scheme and port on a direct subdomain of the configured host (for `https://connect.codigate.nl`: `https://<edge-id>.connect.codigate.nl`), so the token never goes anywhere else. Without the header nothing changes.
+
+**Firewall:** the agent needs outbound TCP 443 to `connect.codigate.nl` and `*.connect.codigate.nl` (or your HTTPS proxy, via `HTTPS_PROXY`). Allow both names, not IP addresses: the addresses can change, the names don't.
 
 ## Packages
 
