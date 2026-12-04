@@ -2,6 +2,10 @@
 
 Every release in [github.com/codigate/agent](https://github.com/codigate/agent/releases) is one commit with the section below as its message. Binaries for Linux, macOS and Windows and a `SHA256SUMS` file are attached to the release; the Docker image is `ghcr.io/codigate/agent:vX.Y.Z` (`:latest` for stable releases) and the Helm chart `oci://ghcr.io/codigate/charts/codigate-agent` version `X.Y.Z`.
 
+## 0.3.1
+
+- Post-quantum tunnel: the agent connects to the edge with TLS 1.3 and the hybrid X25519MLKEM768 key exchange only, and refuses an edge that offers anything weaker. Recorded tunnel traffic can't be decrypted later with a quantum computer. Codigate's edges require the same on `connect.codigate.nl`. Older agents keep working: they already offer this key exchange by default. A TLS-inspecting proxy between the agent and the edge must support X25519MLKEM768 (most current ones do) or let `connect.codigate.nl` through uninspected.
+
 ## 0.3.0
 
 - Several edges: when the edge lists the edges an agent should use (`Codigate-Edges` in the connect response), the agent keeps a session with each of them, so your apps stay reachable on every edge and while one is down or being updated. Only edges under your configured connect host are followed (`<edge-id>.connect.codigate.nl` for `connect.codigate.nl`); the token is never sent anywhere else. Edges that don't send the list see no change. Firewalls: allow outbound TCP 443 to `connect.codigate.nl` and `*.connect.codigate.nl`.

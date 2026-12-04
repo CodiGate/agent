@@ -140,9 +140,12 @@ func (c *Client) connect(ctx context.Context) (io.ReadWriteCloser, http.Header, 
 	u.Path = protocol.ConnectPath
 	tlsCfg := c.TLSConfig
 	if tlsCfg == nil {
-		tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
+		tlsCfg = &tls.Config{}
 	}
 	tlsCfg = tlsCfg.Clone()
+	// Post-quantum key exchange only (PQ-3): the edge refuses anything else on connect.<domain>.
+	tlsCfg.MinVersion = tls.VersionTLS13
+	tlsCfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
 	// HTTP/2 can't be upgraded; force HTTP/1.1 via ALPN.
 	tlsCfg.NextProtos = []string{"http/1.1"}
 	tr := &http.Transport{
