@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"reflect"
 	"sort"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -32,9 +34,9 @@ type Note struct {
 
 func (n Note) String() string {
 	if n.Rule < 0 {
-		return n.Level + ": " + n.Message
+		return n.Level + ": " + oneLine(n.Message)
 	}
-	return fmt.Sprintf("%s: ingress[%d]: %s", n.Level, n.Rule, n.Message)
+	return fmt.Sprintf("%s: ingress[%d]: %s", n.Level, n.Rule, oneLine(n.Message))
 }
 
 // Options are the values cloudflared's config doesn't have.
@@ -150,7 +152,7 @@ func Cloudflared(data []byte, opts Options) (*Result, error) {
 			if host == "" {
 				note(Warn, i, "path %q on the catch-all rule is not supported; the rule is used for every path", r.Path)
 			} else {
-				note(Warn, i, "path-based rule %s %s is not supported and is skipped; requests to that path go to the next rule for %s", host, r.Path, host)
+				note(Warn, i, "path-based rule %s %q is not supported and is skipped; requests to that path go to the next rule for %s", host, r.Path, host)
 				continue
 			}
 		}
@@ -235,16 +237,22 @@ func Cloudflared(data []byte, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Self-check: the agent must accept what we write.
-	if _, err := config.Parse(body, func(k string) string {
+	// Self-check: the agent must accept what we write, and the header (comments only) must not
+	// change what it reads (round 6 #72, #73).
+	env := func(k string) string {
 		if k == "CODIGATE_TOKEN" {
 			return "check"
 		}
 		return ""
-	}); err != nil {
+	}
+	want, err := config.Parse(body, env)
+	if err != nil {
 		return nil, fmt.Errorf("converted config does not validate: %w", err)
 	}
 	res.Config = append(header(res), body...)
+	if got, err := config.Parse(res.Config, env); err != nil || !reflect.DeepEqual(got, want) {
+		return nil, fmt.Errorf("converted config header changes the config (%v)", err)
+	}
 	return res, nil
 }
 
@@ -304,7 +312,7 @@ func convertOrigin(m map[string]any, inherited map[string]bool, host, service st
 				}
 			}
 		case "caPool":
-			note(Warn, "caPool %v is not supported yet; the origin certificate must be publicly trusted, or set noTLSVerify", v)
+			note(Warn, "caPool %q is not supported yet; the origin certificate must be publicly trusted, or set noTLSVerify", v)
 		case "access":
 			note(Warn, "Cloudflare Access check at the origin: recreate the policy as a Codigate access rule; the origin can verify the X-Codigate-User token instead of Cf-Access-Jwt-Assertion")
 		case "bastionMode", "proxyType":
@@ -343,17 +351,28 @@ func header(r *Result) []byte {
 	var b bytes.Buffer
 	b.WriteString("# codigate-agent configuration, imported from cloudflared")
 	if r.Tunnel != "" {
-		b.WriteString(" (tunnel " + r.Tunnel + ")")
+		b.WriteString(" (tunnel " + oneLine(r.Tunnel) + ")")
 	}
 	b.WriteString(".\n")
 	if len(r.Notes) > 0 {
 		b.WriteString("# Review these notes before switching over:\n")
 	}
 	for _, n := range r.Notes {
-		b.WriteString("#   " + strings.ReplaceAll(n.String(), "\n", " ") + "\n")
+		b.WriteString("#   " + oneLine(n.String()) + "\n")
 	}
 	b.WriteString("\n")
 	return b.Bytes()
+}
+
+// oneLine keeps text inside one YAML comment line: YAML also ends a line at CR, NEL, LS and PS,
+// and control characters would reach the operator's terminal.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 func or(a, b string) string {

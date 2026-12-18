@@ -35,7 +35,7 @@ The chart is published as an OCI artifact: `oci://ghcr.io/codigate/charts/codiga
 
    ```sh
    helm install codigate-agent oci://ghcr.io/codigate/charts/codigate-agent \
-     --version 0.2.0 --namespace codigate -f values.yaml
+     --version 0.3.1 --namespace codigate -f values.yaml
    ```
 
 5. Check that it connects:

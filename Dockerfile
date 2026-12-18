@@ -1,5 +1,5 @@
 # Build from this directory: docker build -t codigate-agent .
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 # Cross-compiles on the build machine, so a multi-platform build needs no emulation.
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS build
 WORKDIR /src

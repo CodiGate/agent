@@ -24,12 +24,12 @@ Change the `whoami` example to your own containers: a `codigate.hostname` label 
 ## Linux with systemd
 
 ```sh
-curl -fsSL https://github.com/codigate/agent/releases/latest/download/install.sh | sudo CODIGATE_TOKEN=cga_… sh
+curl -fsSL https://github.com/codigate/agent/releases/latest/download/install.sh | sudo sh   # asks for the agent token
 sudoedit /etc/codigate/codigate.yml   # add your ingress rules
 sudo systemctl enable --now codigate-agent
 ```
 
-The script picks the binary for the machine (`amd64`, `arm64`, `armv7`), checks it against the release's `SHA256SUMS`, creates a `codigate` system user and installs the unit. Running it again upgrades the binary and restarts the service; it never overwrites `codigate.yml` or the token. Pin a version with `VERSION=v0.4.0`.
+The script picks the binary for the machine (`amd64`, `arm64`, `armv7`), checks it against the release's `SHA256SUMS`, creates a `codigate` system user, asks for the agent token (hidden input) and installs the unit. Don't pass the token as `sudo CODIGATE_TOKEN=… sh`: other local users can read that command line while the script runs. Running it again upgrades the binary and restarts the service; it never overwrites `codigate.yml` or the token. Pin a version with `VERSION=v0.4.0`.
 
 To read the script first: download `install.sh` and `SHA256SUMS` from the [latest release](https://github.com/codigate/agent/releases/latest), check `sha256sum -c --ignore-missing SHA256SUMS`, then run it.
 

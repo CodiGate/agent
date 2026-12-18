@@ -25,6 +25,8 @@ const accessApps = `[
    {"name":"geo","decision":"allow","include":[{"geo":{"country_code":"NL"}}]}]},
  {"name":"Team","type":"self_hosted","self_hosted_domains":["team.example.com"],"policies":[
    {"name":"g","decision":"allow","include":[{"group":{"id":"22222222-2222-2222-2222-222222222222"}}]}]},
+ {"name":"Shop","type":"self_hosted","domain":"shop.example.com","policies":[{"name":"all","decision":"allow","include":[{"everyone":{}}]}]},
+ {"name":"Shop admin","type":"self_hosted","domain":"shop.example.com/admin","policies":[{"name":"admins","decision":"allow","include":[{"email":{"email":"admin@example.com"}}]}]},
  {"name":"SaaS","type":"saas","domain":"saas.example.org","policies":[{"name":"all","decision":"allow","include":[{"everyone":{}}]}]}
 ]`
 
@@ -47,7 +49,7 @@ func TestMapAccess(t *testing.T) {
 	if err := json.Unmarshal([]byte(accessApps), &apps); err != nil {
 		t.Fatal(err)
 	}
-	hosts := []string{"grafana.example.com", "nas.example.com", "wiki.example.com", "docs.example.com", "team.example.com", "photos.example.com", "a.b.example.com", "saas.example.org"}
+	hosts := []string{"grafana.example.com", "nas.example.com", "wiki.example.com", "docs.example.com", "team.example.com", "photos.example.com", "a.b.example.com", "saas.example.org", "shop.example.com"}
 	got := map[string]AccessMapping{}
 	for _, m := range MapAccess(apps, hosts, groupsFake) {
 		got[m.Hostname] = m
@@ -79,7 +81,8 @@ func TestMapAccess(t *testing.T) {
 		"team.example.com": `group "Team" has require or exclude`,
 		"docs.example.com": "no rule Codigate can check",
 		"a.b.example.com":  "no Cloudflare Access application covers",
-		"saas.example.org": "no Cloudflare Access application covers", // a SaaS app is not a hostname
+		"saas.example.org": "no Cloudflare Access application covers",                  // a SaaS app is not a hostname
+		"shop.example.com": "paths on this hostname have their own Access application", // /admin is stricter
 	} {
 		if got[host].Policy != nil || !strings.Contains(notes(host), why) {
 			t.Errorf("%s: policy %+v, notes:\n%s", host, got[host].Policy, notes(host))
@@ -100,5 +103,17 @@ func TestMapAccessWithoutGroupLookup(t *testing.T) {
 		Include: []json.RawMessage{json.RawMessage(`{"group":{"id":"33333333-3333-3333-3333-333333333333"}}`), json.RawMessage(`{"email":{"email":"a@example.com"}}`)}}}}}
 	if m := MapAccess(apps, []string{"x.example.com"}, nil)[0]; m.Policy != nil {
 		t.Fatalf("unreadable group still imported: %+v", m.Policy)
+	}
+}
+
+// Only the groups claim maps to Codigate groups; the edge matches nothing else (round 6 #48).
+func TestMapAccessRolesAreNotGroups(t *testing.T) {
+	var apps []CFAccessApp
+	json.Unmarshal([]byte(`[{"name":"R","type":"self_hosted","domain":"r.example.com","policies":[{"name":"p","decision":"allow","include":[
+		{"oidc":{"claim_name":"roles","claim_value":"admin"}},{"saml":{"attribute_name":"memberOf","attribute_value":"admins"}},
+		{"oidc":{"claim_name":"groups","claim_value":"ops"}}]}]}]`), &apps)
+	m := MapAccess(apps, []string{"r.example.com"}, nil)[0]
+	if m.Policy == nil || !reflect.DeepEqual(m.Policy.Groups, []string{"ops"}) {
+		t.Fatalf("policy %+v", m.Policy)
 	}
 }

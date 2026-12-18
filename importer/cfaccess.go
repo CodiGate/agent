@@ -148,6 +148,12 @@ func mapHost(apps []CFAccessApp, host string, groups GroupLookup) AccessMapping 
 		note(Warn, "no rule Codigate can check is left; set access by hand")
 		return m
 	}
+	// A path app may be stricter than the hostname app (host/admin for admins only). Using the
+	// hostname policy for the whole host would let more people into that path.
+	if len(pathScoped) > 0 {
+		note(Warn, "access not imported because paths on this hostname have their own Access application; set access by hand")
+		return m
+	}
 	m.Policy = p
 	return m
 }
@@ -292,9 +298,12 @@ func addGroup(p *Policy, id string, groups GroupLookup, note func(string, string
 	return addRules(p, g.Include, groups, note, depth+1)
 }
 
+// groupClaim maps a SAML attribute or OIDC claim to a Codigate group. The edge reads groups from the
+// provider's one groups claim ("groups" by default), so only that name maps: a "roles" or
+// "memberOf" value would otherwise match a group that happens to have the same name (round 6 #48).
 func groupClaim(name, value string) (string, bool) {
 	switch strings.ToLower(name) {
-	case "groups", "group", "memberof", "roles":
+	case "groups", "group":
 		return value, value != ""
 	}
 	return "", false

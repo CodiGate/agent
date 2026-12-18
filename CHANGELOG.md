@@ -2,6 +2,14 @@
 
 Every release in [github.com/codigate/agent](https://github.com/codigate/agent/releases) is one commit with the section below as its message. Binaries for Linux, macOS and Windows and a `SHA256SUMS` file are attached to the release; the Docker image is `ghcr.io/codigate/agent:vX.Y.Z` (`:latest` for stable releases) and the Helm chart `oci://ghcr.io/codigate/charts/codigate-agent` version `X.Y.Z`.
 
+## 0.3.2
+
+- Cloudflare Access import: when a path on a hostname has its own Access application (for example `shop.example.com/admin`), the hostname's policy is no longer imported. Codigate applies one policy to the whole hostname, so the looser hostname policy would also open the stricter path. The app stays protected and not live until you set its access by hand; the import says why.
+- Linux install script: asks for the agent token with hidden input. Use `curl … | sudo sh` instead of `sudo CODIGATE_TOKEN=… sh`, which puts the token on a command line that other local users can read while the script runs. `CODIGATE_TOKEN` still works for unattended installs from a root shell.
+- Docker Compose template: the socket proxy is on its own internal network that only the agent joins. Published apps can no longer reach the Docker API, which shows every container's environment, including the agent token. Add the `networks` lines to an existing compose file (see the template).
+- Cloudflare Access import: only rules on the `groups` claim or attribute become Codigate groups. `roles` and `memberOf` rules are dropped with a warning: the edge matches groups against the provider's groups claim, where a role with the same name as a group would have let the wrong people in.
+- cloudflared import: the tunnel name and the notes in the header of the written config stay on one comment line (also for CR, NEL and the Unicode line separators), so a value in the imported config can't add keys such as `token` to it. The importer checks that the header doesn't change what the agent reads, and prints notes without control characters.
+
 ## 0.3.1
 
 - Post-quantum tunnel: the agent connects to the edge with TLS 1.3 and the hybrid X25519MLKEM768 key exchange only, and refuses an edge that offers anything weaker. Recorded tunnel traffic can't be decrypted later with a quantum computer. Codigate's edges require the same on `connect.codigate.nl`. Older agents keep working: they already offer this key exchange by default. A TLS-inspecting proxy between the agent and the edge must support X25519MLKEM768 (most current ones do) or let `connect.codigate.nl` through uninspected.

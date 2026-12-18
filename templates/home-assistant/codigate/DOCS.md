@@ -17,6 +17,8 @@ Reach Home Assistant (and other add-ons) from anywhere through [Codigate](https:
 
 Without step 3, Home Assistant answers `400: Bad Request`.
 
+Every add-on on `172.30.33.0/24` can then set the client address Home Assistant shows and bans. That is fine for most installs. If you use the `trusted_networks` login, trust only this add-on's own address instead (the address in the "untrusted proxy" log line, or `ha addons info <add-on slug>`).
+
 ## Options
 
 | Option | Meaning |

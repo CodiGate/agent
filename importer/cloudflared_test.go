@@ -230,3 +230,29 @@ func TestAppName(t *testing.T) {
 		t.Error("AppName")
 	}
 }
+
+// Values from the imported config must not add keys through the comment header (round 6 #72, #73).
+func TestCloudflaredHeaderCannotAddKeys(t *testing.T) {
+	in := "tunnel: \"t\\ntoken: cga_evil\\rapi: https://evil\"\n" +
+		"originRequest:\n  caPool: \"x\\u2028token: cga_evil\\u2029y\\Nz\"\n" +
+		"ingress:\n  - hostname: a.example.com\n    path: \"/x\\rdocker:\"\n    service: http://a:1\n" +
+		"  - hostname: b.example.com\n    service: http://b:1\n  - service: http_status:404\n"
+	res, err := Cloudflared([]byte(in), Options{Edge: "https://connect.test", TokenFile: "/tmp/tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(res.Config), "\n\n")
+	if strings.ContainsAny(head, "\r\u0085\u2028\u2029") {
+		t.Errorf("header holds a YAML line break: %q", head)
+	}
+	for _, line := range strings.Split(head, "\n") {
+		if !strings.HasPrefix(line, "#") {
+			t.Errorf("header line is not a comment: %q", line)
+		}
+	}
+	for _, n := range res.Notes {
+		if strings.ContainsAny(n.String(), "\r\n\u0085\u2028\u2029") {
+			t.Errorf("note spans lines: %q", n.String())
+		}
+	}
+}

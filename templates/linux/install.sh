@@ -2,9 +2,12 @@
 # Installs or upgrades codigate-agent as a systemd service (Debian, Ubuntu, Raspberry Pi OS,
 # Proxmox LXC containers, ...).
 #
-#   curl -fsSL https://github.com/codigate/agent/releases/latest/download/install.sh | sudo CODIGATE_TOKEN=cga_... sh
+#   curl -fsSL https://github.com/codigate/agent/releases/latest/download/install.sh | sudo sh
 #
-# CODIGATE_TOKEN  agent token from the dashboard; written to /etc/codigate/token (first install only)
+# On the first install the script asks for the agent token (input hidden) and writes it to
+# /etc/codigate/token. Don't put the token on the command line (sudo CODIGATE_TOKEN=... sh): other
+# local users can read command lines in /proc while the script runs.
+# CODIGATE_TOKEN  agent token, for unattended installs from a root shell or config tool (first install only)
 # CODIGATE_EDGE   edge URL (default https://connect.codigate.nl)
 # VERSION         release tag to install, e.g. v0.4.0 (default: the latest release)
 # CODIGATE_RELEASES  where releases live (default https://github.com/codigate/agent; for testing)
@@ -47,6 +50,14 @@ id codigate >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /non
 install -m 0755 "$tmp/$bin" /usr/local/bin/codigate-agent
 install -m 0644 "$tmp/codigate-agent.service" /etc/systemd/system/codigate-agent.service
 install -d -m 0750 -g codigate "$CONF_DIR"
+
+if [ ! -f "$CONF_DIR/token" ] && [ -z "${CODIGATE_TOKEN:-}" ] && (exec </dev/tty) 2>/dev/null; then
+	printf 'Agent token from the dashboard (cga_..., input hidden; empty to skip): ' >/dev/tty
+	stty -echo </dev/tty 2>/dev/null || true
+	IFS= read -r CODIGATE_TOKEN </dev/tty || CODIGATE_TOKEN=
+	stty echo </dev/tty 2>/dev/null || true
+	printf '\n' >/dev/tty
+fi
 
 if [ ! -f "$CONF_DIR/token" ] && [ -n "${CODIGATE_TOKEN:-}" ]; then
 	(umask 027 && printf '%s\n' "$CODIGATE_TOKEN" >"$CONF_DIR/token")

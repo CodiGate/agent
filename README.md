@@ -65,6 +65,7 @@ services:
       CODIGATE_TOKEN: ${CODIGATE_TOKEN}
       CODIGATE_DOCKER: "true"
       DOCKER_HOST: tcp://socket-proxy:2375
+    networks: [default, docker-api]   # docker-api: only the agent reaches the socket proxy
   # Read-only view of the Docker API: containers and events, nothing else. It holds the Docker
   # socket, so pin it by digest.
   socket-proxy:
@@ -75,11 +76,17 @@ services:
       EVENTS: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-api]
   grafana:
     image: grafana/grafana
     labels:
       codigate.hostname: grafana.acme.codigate.app
       codigate.port: "3000"
+
+networks:
+  # Apps stay on "default", so a compromised app can't read the Docker API (and the agent token).
+  docker-api:
+    internal: true
 ```
 
 | Label | Meaning |
