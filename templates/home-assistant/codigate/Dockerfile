@@ -1,5 +1,7 @@
 ARG BUILD_FROM
-FROM ghcr.io/codigate/agent:latest AS agent
+# Set by Home Assistant to the add-on version (config.yaml), which is the agent version.
+ARG BUILD_VERSION
+FROM ghcr.io/codigate/agent:v${BUILD_VERSION} AS agent
 
 FROM ${BUILD_FROM}
 COPY --from=agent /usr/local/bin/codigate-agent /usr/bin/codigate-agent

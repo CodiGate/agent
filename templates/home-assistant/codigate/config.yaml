@@ -1,5 +1,7 @@
 name: Codigate
-version: "0.1.1"
+# The same as the agent release: the Dockerfile takes the agent image of this version, and the release workflow
+# checks they match. Home Assistant only rebuilds an add-on when this version changes.
+version: "0.3.3"
 slug: codigate
 description: Reach Home Assistant from anywhere through Codigate, without opening ports
 url: https://github.com/codigate/agent/tree/main/templates/home-assistant/codigate

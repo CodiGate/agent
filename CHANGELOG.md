@@ -2,6 +2,10 @@
 
 Every release in [github.com/codigate/agent](https://github.com/codigate/agent/releases) is one commit with the section below as its message. Binaries for Linux, macOS and Windows and a `SHA256SUMS` file are attached to the release; the Docker image is `ghcr.io/codigate/agent:vX.Y.Z` (`:latest` for stable releases) and the Helm chart `oci://ghcr.io/codigate/charts/codigate-agent` version `X.Y.Z`.
 
+## 0.3.3
+
+- Home Assistant add-on: its version now follows the agent version and it builds from the agent image of that version, so every agent release reaches Home Assistant as an add-on update. Until now the add-on stayed at 0.1.1 and kept the agent it got at install time; update it in Settings → Add-ons → Codigate. The agent itself is unchanged from 0.3.2.
+
 ## 0.3.2
 
 - Cloudflare Access import: when a path on a hostname has its own Access application (for example `shop.example.com/admin`), the hostname's policy is no longer imported. Codigate applies one policy to the whole hostname, so the looser hostname policy would also open the stricter path. The app stays protected and not live until you set its access by hand; the import says why.
